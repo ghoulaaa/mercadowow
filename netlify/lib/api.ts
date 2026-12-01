@@ -870,11 +870,12 @@ export function crearApi(db: Db, o: OpcionesApi) {
         if (!r?.ok) {
           const mensajes: Record<string, string> = {
             en_curso: "Ya hay una actualización en curso.",
-            espera: `Espera ${r?.segundos ?? 0} s antes de volver a pedirla.`,
+            espera: `Hubo un intento reciente de actualización. Espera ${r?.segundos ?? 0} s antes de volver a pedirla.`,
             mercado_sin_fuente: "Este mercado no tiene descarga automática.",
           };
           return json(r?.motivo === "espera" ? 429 : 409,
-            { ...r, mensaje: mensajes[r?.motivo] ?? "No disponible" });
+            { ...r, mensaje: mensajes[r?.motivo] ?? "No disponible" },
+            r?.motivo === "espera" ? { "Retry-After": String(Math.max(1, Math.ceil(Number(r?.segundos) || 1))) } : {});
         }
         // Dispara la Edge Function desde Postgres (pg_net, asíncrono): no hace esperar a la página.
         await db.consulta("select disparar_si_corresponde()", []);

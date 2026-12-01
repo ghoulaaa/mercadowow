@@ -41,6 +41,7 @@ Las cifras de tiempo son muestras individuales de esta sesión local, no percent
 | R12 | P1 | Pendiente | **Confirmado en una muestra local:** dos peticiones sin filtros a `/api/mercado` tardaron 10,4 s y 8,5 s. Aún no hay p50/p95 ni comparación por endpoint. | Medir p50/p95 y volumen de `/api/mercado`, `/api/recetas`, `/api/sniper`, `/api/informes`; optimizar el cuello de botella medido. |
 | R13 | P1 | Hecho, ciclo 5 | Solo se recordaba una combinación de filtros; para repetir varias búsquedas de gangas había que reconstruirlas a mano. Ahora se guardan hasta 20 búsquedas con nombre en este navegador, separadas por mercado; la lista muestra filtros y orden, permite aplicarlas o eliminarlas y consulta precios actuales al abrirlas. | Guardar varias vistas con nombre por mercado, recuperarlas en dos pasos y mostrar qué filtros aplican. Verificado en móvil y escritorio, incluida persistencia tras recarga. |
 | R14 | P2 | Pendiente | La ficha muestra la historia de un objeto cada vez; comparar dos candidatos exige alternar entre fichas y recordar cifras. | Comparar dos objetos del mismo mercado y fuente en una escala temporal común, con sus datos ausentes marcados. |
+| R15 | P1 | Hecho, ciclo 6 | **Confirmado en el código:** `/api/actualizar` responde 429 durante la espera de cinco minutos entre intentos, incluidos los automáticos. El botón volvía a habilitarse a los diez segundos y solo mostraba un error genérico. | El API comunica `Retry-After`; el cliente explica la espera, muestra una cuenta regresiva por mercado y mantiene deshabilitado el botón incluso tras recargar. La petición aceptada activa la vigilancia de nuevos datos. |
 
 ## Ciclos de trabajo
 
@@ -50,5 +51,6 @@ Las cifras de tiempo son muestras individuales de esta sesión local, no percent
 4. **Ciclos siguientes: filtros y jerarquía visual.** Resolver R08–R12 según impacto observado, con una comprobación móvil y de escritorio por ciclo.
 5. **Ciclo 4: encontrar oportunidades y leer tendencias.** Añadir filtros rápidos visibles, preservar el orden anterior al entrar y salir de oportunidades, mostrar fuente y antigüedad cerca de la tabla, resumir los precios observados en el gráfico de la ficha y dar a las gangas tarjetas legibles en móvil.
 6. **Ciclo 5: repetir búsquedas útiles.** Guardar filtros y orden con nombre por mercado en el navegador, mostrar el alcance de cada búsqueda antes de aplicarla y recuperar los filtros con precios actuales. Comprobado con guardar, cambiar filtros, abrir, recargar y eliminar una búsqueda de prueba.
+7. **Ciclo 6: aclarar la actualización manual.** Evitar reintentos mientras el servidor pide esperar y mostrar cuándo podrá volver a solicitarse la actualización de precios. Verificar la respuesta 429 y su cabecera en ambos servidores y la cuenta regresiva del cliente.
 
 El estado «Hecho» indica cambio implementado en este checkout; no implica despliegue ni corrección de los datos del servidor.

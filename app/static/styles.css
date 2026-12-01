@@ -270,6 +270,9 @@ select:disabled { opacity: .75; }
   background: var(--panel-3); border: 1px solid var(--border-ctl); box-shadow: 0 8px 24px rgba(0, 0, 0, .6);
 }
 .aviso.bad { border-color: var(--danger); color: #ffd6d6; }
+.espera-actualizar { margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--border);
+  border-left: 3px solid var(--gold); border-radius: 7px; background: var(--panel); color: var(--text);
+  font-size: var(--fs-sec); line-height: 1.45; }
 
 .login { max-width: 360px; margin: 48px auto; padding: 20px; border: 1px solid var(--metal); border-radius: var(--radius); background: var(--panel); }
 .login form { display: grid; gap: 8px; margin-top: 12px; }

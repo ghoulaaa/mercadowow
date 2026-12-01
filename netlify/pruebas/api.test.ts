@@ -150,6 +150,7 @@ describe("botón actualizar", () => {
     assert.equal(r1.status, 202);
     const r2 = await api().actualizar(pedir("/api/actualizar", { method: "POST", cookie }));
     assert.equal(r2.status, 429);
+    assert.equal(r2.headers.get("Retry-After"), "300");
     assert.match((await r2.json()).mensaje, /Espera \d+ s/);
     assert.equal((await pg.query("select count(*)::int n from disparos")).rows[0].n, 1);
   });
