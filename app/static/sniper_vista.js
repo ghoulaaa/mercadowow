@@ -43,13 +43,18 @@ export function crearVistaSniper(d) {
 
   async function cargar() {
     if (cargando) return cargando;
+    if (!estado) raiz.replaceChildren(el("p", "muted", "Cargando Crafting Sniper…"));
+    raiz.setAttribute("aria-busy", "true");
     cargando = (async () => {
       try { estado = await pedir(); pintar(); }
       catch (e) {
-        raiz.replaceChildren(el("p", "bad", /Faltan migraciones/.test(e.message)
+        const aviso = el("p", "bad", /Faltan migraciones/.test(e.message)
           ? "El Crafting Sniper aún no está instalado en Supabase (faltan las migraciones 0045 y 0046)."
-          : `No se pudo cargar el Crafting Sniper: ${e.message}`));
-      } finally { cargando = null; }
+          : `No se pudo cargar el Crafting Sniper: ${e.message}`);
+        const reintentar = boton("Reintentar");
+        reintentar.addEventListener("click", () => cargar());
+        raiz.replaceChildren(aviso, reintentar);
+      } finally { raiz.setAttribute("aria-busy", "false"); cargando = null; }
     })();
     return cargando;
   }

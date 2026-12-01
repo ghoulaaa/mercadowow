@@ -39,7 +39,7 @@
       <div class="lat-cab">
         <span class="coin" aria-hidden="true"></span>
         <span class="marca">Casa de Subastas<small>WoW Forever</small></span>
-        <button id="btn-cerrar-lateral" type="button" class="btn-icono solo-movil" aria-label="Cerrar filtros">
+        <button id="btn-cerrar-lateral" type="button" class="btn-icono solo-movil" aria-label="Cerrar menú y filtros">
           <svg><use href="#i-cerrar" /></svg>
         </button>
       </div>
@@ -63,7 +63,7 @@
           <select id="sel-fuente" title="Proveedor de los precios"></select></label>
       </div>
 
-      <details class="lat-grupo plegable" id="grupo-cat" open>
+      <details class="lat-grupo plegable" id="grupo-cat">
         <summary><span class="lat-tit">Categorías</span></summary>
         <ul id="arbol-cat" class="arbol" aria-label="Categorías"></ul>
       </details>
@@ -203,7 +203,7 @@
     <!-- ===================== CENTRO ===================== -->
     <main class="centro" id="contenido">
       <div class="barra" id="barra">
-        <button id="btn-lateral" type="button" class="btn-icono solo-movil" aria-label="Mostrar filtros"
+        <button id="btn-lateral" type="button" class="btn-icono solo-movil" aria-label="Abrir menú y filtros"
                 aria-controls="lateral" aria-expanded="false"><svg><use href="#i-filtro" /></svg></button>
         <div class="combo">
           <label class="sr-only" for="buscador">Buscar objeto</label>
@@ -263,13 +263,36 @@
               <option value="nombre:asc">Nombre A–Z</option>
               <option value="precio:asc">Precio ↑</option>
               <option value="precio:desc">Precio ↓</option>
-              <option value="cantidad:desc">Cantidad ↓</option>
+              <option value="cantidad:desc" selected>Disponible ↓</option>
               <option value="var24:desc">Variación ↑ (sube más)</option>
               <option value="var24:asc">Variación ↓ (baja más)</option>
               <option value="margen:desc">Margen ↓</option>
               <option value="margen_pct:desc">Margen % ↓</option>
             </select></label>
         </div>
+        <div id="atajos-mercado" class="atajos-mercado" role="group" aria-label="Filtros rápidos del mercado">
+          <span class="atajos-titulo">Explorar</span>
+          <button type="button" class="atajo-filtro" data-atajo="ofertas" aria-pressed="false">Con ofertas</button>
+          <button type="button" class="atajo-filtro" data-atajo="ganga" aria-pressed="false">Gangas</button>
+          <button type="button" class="atajo-filtro" data-atajo="npc" aria-pressed="false">Bajo precio de NPC</button>
+          <button id="atajo-limpiar" type="button" class="atajo-limpiar" disabled>Limpiar filtros</button>
+        </div>
+        <div class="busquedas-cab">
+          <button id="btn-busquedas" type="button" class="btn-busquedas" aria-expanded="false" aria-controls="panel-busquedas">
+            Búsquedas guardadas <span id="n-busquedas" class="busquedas-contador">0</span>
+          </button>
+        </div>
+        <section id="panel-busquedas" class="panel-busquedas" aria-label="Búsquedas guardadas" hidden>
+          <p class="muted small">Se guardan en este navegador para el mercado seleccionado. Al abrirlas se consultan precios actuales.</p>
+          <form id="form-busqueda" class="form-busqueda">
+            <label for="nombre-busqueda">Nombre</label>
+            <input id="nombre-busqueda" name="nombre" type="text" maxlength="40" required placeholder="Ej.: Gangas de materiales" autocomplete="off">
+            <button type="submit" class="btn btn-piedra btn-small">Guardar filtros actuales</button>
+          </form>
+          <p id="error-busqueda" class="error-busqueda" role="alert" hidden></p>
+          <div id="lista-busquedas" class="lista-busquedas"></div>
+        </section>
+        <p id="res-contexto" class="res-contexto" role="note" hidden></p>
         <div id="chips-filtros" class="chips-filtros" aria-label="Filtros activos" hidden></div>
         <div id="nuevo-orden" class="nuevo-orden" role="status" hidden>
           <span>Precios actualizados. El orden puede haber cambiado.</span>

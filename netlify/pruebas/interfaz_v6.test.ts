@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_RECIENTES, agregarReciente, atajoBuscar, chipsFiltros, fusionarSinReordenar } from "../../app/static/interfaz.js";
+import { busquedasDeMercado, eliminarBusqueda, guardarBusqueda, normalizarBusquedas } from "../../app/static/busquedas_guardadas.js";
 
 const N = {
   categoria: (c: string) => ({ Weapon: "Armas" } as any)[c] ?? c, profesion: (p: string) => p, rol: (r: string) => r,
@@ -64,4 +65,23 @@ test("«/» enfoca el buscador salvo si se escribe en otro campo", () => {
   assert.equal(atajoBuscar({ key: "/" }, { tagName: "TEXTAREA" }), false);
   assert.equal(atajoBuscar({ key: "/", ctrlKey: true }, { tagName: "BODY" }), false);
   assert.equal(atajoBuscar({ key: "a" }, { tagName: "BODY" }), false);
+});
+
+test("búsquedas guardadas: separadas por mercado, con nombre único y eliminación acotada", () => {
+  const estado = { filtro: { texto: "paño" }, ofertas: true, campos: { "f-orden": "cantidad:desc" } };
+  const a = guardarBusqueda([], { id: "a", nombre: "  Gangas   textiles ", mercado: "tsm:us", estado });
+  const b = guardarBusqueda(a, { id: "b", nombre: "Gangas textiles", mercado: "ahledger:us", estado });
+  assert.equal(a[0].nombre, "Gangas textiles");
+  assert.deepEqual(busquedasDeMercado(b, "tsm:us").map((x: any) => x.id), ["a"]);
+  assert.throws(() => guardarBusqueda(b, { nombre: "GANGAS textiles", mercado: "tsm:us", estado }), /Ya hay una/);
+  assert.deepEqual(eliminarBusqueda(b, "a", "ahledger:us").map((x: any) => x.id), ["a", "b"]);
+  assert.deepEqual(eliminarBusqueda(b, "a", "tsm:us").map((x: any) => x.id), ["b"]);
+});
+
+test("búsquedas guardadas: ignora datos locales corruptos y limita la cantidad", () => {
+  assert.deepEqual(normalizarBusquedas(null), []);
+  assert.deepEqual(normalizarBusquedas([null, {}, { id: "x", nombre: "Válida", mercado: "m", estado: {} }]).map((x: any) => x.id), ["x"]);
+  let lista: any[] = [];
+  for (let i = 0; i < 20; i++) lista = guardarBusqueda(lista, { id: String(i), nombre: `Vista ${i}`, mercado: "m", estado: {} });
+  assert.throws(() => guardarBusqueda(lista, { nombre: "Una más", mercado: "m", estado: {} }), /hasta 20/);
 });

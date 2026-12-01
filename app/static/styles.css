@@ -328,6 +328,40 @@ th[aria-sort="descending"] .th-orden::after { content: " ▼"; color: var(--gold
 .nota-oportunidad { margin: 0 0 8px; padding: 7px 10px; border-radius: 6px; font-size: var(--fs-sec); line-height: 1.45;
   border: 1px solid var(--border); border-left: 3px solid var(--gold); background: var(--panel); color: var(--text); }
 .nota-oportunidad strong { color: var(--text); }
+.atajos-mercado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.atajos-titulo { color: var(--muted); font-size: var(--fs-sec); font-weight: 600; margin-right: 3px; }
+.atajo-filtro { font: inherit; font-size: var(--fs-sec); font-weight: 600; color: var(--text); cursor: pointer;
+  background: var(--panel); border: 1px solid var(--border-ctl); border-radius: 8px; padding: 7px 11px; }
+.atajo-filtro:hover { border-color: var(--gold); }
+.atajo-filtro[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+.atajo-limpiar { font: inherit; font-size: var(--fs-sec); color: var(--metal-claro); background: none;
+  border: 0; padding: 7px 4px; text-decoration: underline; cursor: pointer; }
+.atajo-limpiar:disabled { opacity: .45; cursor: default; text-decoration: none; }
+.busquedas-cab { margin: 0 0 8px; }
+.btn-busquedas { display: inline-flex; align-items: center; gap: 8px; padding: 5px 0; border: 0;
+  background: none; color: var(--metal-claro); font: inherit; font-size: var(--fs-sec); font-weight: 650; cursor: pointer; }
+.btn-busquedas:hover, .btn-busquedas[aria-expanded="true"] { color: var(--gold); }
+.busquedas-contador { display: inline-grid; place-items: center; min-width: 21px; height: 21px; padding: 0 5px;
+  border-radius: 999px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+.panel-busquedas { margin: 0 0 12px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.panel-busquedas > p { margin: 0 0 10px; }
+.form-busqueda { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.form-busqueda label { font-size: var(--fs-sec); font-weight: 600; }
+.form-busqueda input { flex: 1 1 190px; min-width: 0; max-width: 320px; }
+.error-busqueda { color: var(--danger); font-size: var(--fs-sec); }
+.lista-busquedas { display: grid; gap: 6px; }
+.busqueda-guardada { display: flex; align-items: center; gap: 8px; min-width: 0; border: 1px solid var(--border);
+  border-radius: 7px; background: var(--panel-2); }
+.busqueda-abrir { display: grid; gap: 3px; flex: 1; min-width: 0; padding: 9px 11px; border: 0;
+  background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.busqueda-abrir:hover strong { color: var(--gold); }
+.busqueda-abrir span { line-height: 1.4; }
+.busqueda-borrar { flex: none; margin-right: 8px; padding: 7px 6px; border: 0; background: none;
+  color: var(--muted); font: inherit; font-size: var(--fs-sec); cursor: pointer; }
+.busqueda-borrar:hover { color: var(--danger); }
+.res-contexto { margin: 0 0 8px; font-size: var(--fs-sec); line-height: 1.4; color: var(--muted); }
+@media (pointer: coarse) { .atajo-filtro, .atajo-limpiar, .btn-busquedas, .busqueda-borrar { min-height: 44px; } }
+@media (max-width: 560px) { .form-busqueda input { max-width: none; } .form-busqueda button { flex: 1 1 100%; } }
 .avisos-alertas { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; font-size: var(--fs-ctl); line-height: 1.45;
   border: 1px solid var(--border); border-left: 3px solid var(--gold); background: var(--panel); color: var(--text); }
 .avisos-alertas ul { margin: 4px 0 6px; padding-left: 18px; }
@@ -486,6 +520,12 @@ th[aria-sort="descending"] .th-orden::after { content: " ▼"; color: var(--gold
 
 /* ---------- gráfico ---------- */
 .g-marco { position: relative; }
+.g-resumen-tit { margin: 8px 0 5px; color: var(--muted); font-size: var(--fs-sec); }
+.g-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); gap: 7px; margin: 0; }
+.g-resumen > div { min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.g-resumen dt { color: var(--muted); font-size: var(--fs-sec); }
+.g-resumen dd { margin: 2px 0 0; color: var(--text); font-size: var(--fs-ctl); font-weight: 700; overflow-wrap: anywhere; }
+.g-resumen-nota { margin: 5px 0 8px; }
 .g-marco svg { display: block; max-width: 100%; height: auto; }
 .g-rejilla { stroke: var(--border); stroke-width: 1; }
 .g-eje { fill: var(--muted); font-size: 13px; font-family: var(--fuente-texto); }
@@ -1079,6 +1119,7 @@ body.compacta .tabla-fab td.c-neta .moneda { font-size: inherit; }
 #vista-fabricacion:not(.modo-oport) .solo-oport { display: none !important; }
 .fab-oport { list-style: none; margin: 0 0 var(--esp-3); padding: 0; display: grid; gap: var(--esp-2);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+@media (max-width: 760px) { .fab-oport { grid-template-columns: minmax(0, 1fr); } }
 .op-card {
   display: grid; gap: var(--esp-1); align-content: start; padding: var(--esp-3); border-radius: 10px;
   background: var(--panel); border: 1px solid var(--border);
@@ -1470,3 +1511,25 @@ a.dc-titulo { color: #00a8fc; }
 .inf-lienzo { border-radius: 4px; overflow: hidden; line-height: 0; background: #0e0e10; max-width: 400px; }
 .inf-lienzo svg { display: block; width: 100%; height: auto; }
 .inf-error td { padding-top: 0; }
+
+/* Con margen visible, cada oportunidad necesita espacio para dos importes completos en móvil. */
+@media (max-width: 560px) {
+  .tabla-mercado.con-margen { display: block; border: 0; background: transparent; }
+  .tabla-mercado.con-margen thead { display: none; }
+  .tabla-mercado.con-margen tbody { display: grid; gap: 8px; }
+  .tabla-mercado.con-margen tbody tr:not(.esq) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); }
+  .tabla-mercado.con-margen tbody tr > td { display: none; min-width: 0; height: auto; padding: 4px; border: 0;
+    text-align: left; white-space: normal; }
+  .tabla-mercado.con-margen tbody tr > td.c-obj { display: block; grid-column: 1 / -1; }
+  .tabla-mercado.con-margen tbody tr > td.c-precio,
+  .tabla-mercado.con-margen tbody tr > td.c-margen { display: block; }
+  .tabla-mercado.con-margen td.c-precio::before,
+  .tabla-mercado.con-margen td.c-margen::before { display: block; margin-bottom: 3px; color: var(--muted);
+    font-size: var(--fs-sec); font-weight: 500; }
+  .tabla-mercado.con-margen td.c-precio::before { content: "Compra mínima"; }
+  .tabla-mercado.con-margen td.c-margen::before { content: "Margen estimado"; }
+  .tabla-mercado.con-margen .moneda { white-space: normal; }
+  .tabla-mercado.con-margen tbody tr.esq { display: block; min-height: 72px; }
+  .tabla-mercado.con-margen tbody tr.esq td:first-child { display: block; }
+}

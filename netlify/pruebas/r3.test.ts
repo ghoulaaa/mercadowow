@@ -4,7 +4,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { ESTADO_INICIAL, alEscribir, conSugerencias, teclado } from "../../app/static/autocompletar.js";
 import { leerRuta } from "../../app/static/ruta.js";
-import { pasoTipico, tramos } from "../../app/static/grafico.js";
+import { pasoTipico, resumirSerie, tramos } from "../../app/static/grafico.js";
 import { filtrar, ordenar, prepararFilas } from "../../app/static/tabla.js";
 import { historialAhledger, ErrorFuente } from "../lib/api.ts";
 
@@ -103,6 +103,13 @@ describe("rutas", () => {
 
 describe("gráfico: periodos sin escaneos", () => {
   const h = 3600e3;
+  test("resume los precios observados sin convertir huecos en ceros", () => {
+    assert.deepEqual(resumirSerie([[2 * h, 200, null], [0, 100, null], [h, null, null]]),
+      { minimo: 100, maximo: 200, cambio: 100 });
+    assert.deepEqual(resumirSerie([[0, 0, null], [h, 20, null]]),
+      { minimo: 0, maximo: 20, cambio: null });
+    assert.equal(resumirSerie([[0, null, null]]), null);
+  });
   test("corta la línea donde faltan escaneos y no une los tramos", () => {
     const pts = [[0, 10, 1], [h, 11, 1], [2 * h, 12, 1], [8 * h, 20, 1], [9 * h, 21, 1]] as [number, number, number][];
     const r = tramos(pts, 1, h);

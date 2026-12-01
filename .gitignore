@@ -8,3 +8,9 @@ backups/
 supabase/.temp/
 .netlify/
 supabase/.branches/
+
+# Índices locales regenerables.
+/graft/
+/.codegraph/
+/graphify-out/
+/.ignore

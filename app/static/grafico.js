@@ -68,6 +68,16 @@ export function tramos(puntos, i, pasoMs) {
   return { tramos: res, huecos };
 }
 
+/** Mínimo, máximo y cambio entre los extremos observados de una serie de precios. */
+export function resumirSerie(puntos, indice = 1) {
+  const validos = (puntos ?? []).filter((p) => Number.isFinite(p[indice])).sort((a, b) => a[0] - b[0]);
+  if (!validos.length) return null;
+  const valores = validos.map((p) => p[indice]);
+  const primero = valores[0], ultimo = valores[valores.length - 1];
+  return { minimo: Math.min(...valores), maximo: Math.max(...valores),
+    cambio: valores.length > 1 && primero > 0 ? (ultimo / primero - 1) * 100 : null };
+}
+
 const el = (tag, attrs = {}, texto) => {
   const e = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
@@ -233,9 +243,23 @@ export function dibujarGrafico(cont, datos) {
     h.append(html("span", "g-tip-marca g-hueco-marca"), `Sin escaneos (${huecos.length})`);
     leyenda.append(h);
   }
+  const resumen = resumirSerie(pts, series[0].i);
+  const tituloResumen = html("p", "g-resumen-tit", `Resumen de ${series[0].nombre.toLowerCase()} en este periodo`);
+  const cifras = html("dl", "g-resumen");
+  const dato = (etiqueta, valor, exacto = "") => {
+    const caja = html("div"), dd = html("dd", "", valor);
+    if (exacto) dd.title = exacto;
+    caja.append(html("dt", "", etiqueta), dd); cifras.append(caja);
+  };
+  dato("Mínimo", monedaCorta(resumen.minimo), formatearMoneda(resumen.minimo));
+  dato("Máximo", monedaCorta(resumen.maximo), formatearMoneda(resumen.maximo));
+  const cambio = resumen.cambio == null ? null : Math.round(resumen.cambio * 10) / 10;
+  dato("Cambio", cambio == null ? "Sin comparación"
+    : `${cambio > 0 ? "+" : cambio < 0 ? "−" : ""}${Math.abs(cambio).toLocaleString("es", { maximumFractionDigits: 1 })} %`);
+  const notaResumen = html("p", "g-resumen-nota muted small", "Entre el primer y el último precio observado; son anuncios, no ventas.");
   const marco = html("div", "g-marco");
   marco.append(svg, tip);
-  cont.append(leyenda, marco);
+  cont.append(tituloResumen, cifras, notaResumen, leyenda, marco);
 
   // Cantidad publicada: gráfico aparte (otra unidad → otra escala, nunca doble eje).
   const cant = (datos.cantidad || []).filter(([, q]) => q != null);
