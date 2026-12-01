@@ -1,6 +1,7 @@
 // Casa de Subastas — WoW Forever. Una sola vista: Mercado (barra lateral, tabla y detalle del objeto).
 // La tabla recorre TODO el catálogo y la pide por páginas al servidor (filtros, orden y paginación en SQL).
 import { dibujarGrafico } from "./grafico.js";
+import { busquedasDeMercado, eliminarBusqueda, guardarBusqueda, normalizarBusquedas } from "./busquedas_guardadas.js";
 import { formatearMoneda, parsearMoneda } from "./moneda.js";
 import { ESTADO_INICIAL, alEscribir, conSugerencias, teclado } from "./autocompletar.js";
 import { leerRuta } from "./ruta.js";
@@ -37,7 +38,7 @@ function hace(iso) {
 }
 const local = {
   leer(k, def) { try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch { return def; } },
-  escribir(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento: no pasa nada */ } },
+  escribir(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
 const nombreCat = (c) => NOMBRE_CATEGORIA[c] ?? c;
 const nombreSub = nombreSubcategoria;   // subcategoría en español (solo para mostrar)
@@ -118,6 +119,8 @@ let objetoActual = null;      // objeto abierto en el detalle
 let rangoHistorial = "7d";
 let firmaVersion = null;
 let rapidoHasta = 0;
+let ordenAntesOportunidad = null;
+let busquedasGuardadas = normalizarBusquedas(local.leer("mw_busquedas", []));
 const filtro = { texto: "", categoria: "", subcategoria: "", calidad: "", profesion: "", rol: "", familia: "", pagina: 1 };
 const profAbiertas = new Set();   // profesiones desplegadas en la barra lateral
 const abiertas = new Set();   // categorías desplegadas en el árbol
@@ -232,6 +235,7 @@ async function cargar() {
 
   const m = s.mercado;
   pintarSelectores(s);
+  pintarBusquedas();
   $("banda-demo").hidden = !m.ficticio;
   document.body.classList.toggle("modo-demo", !!m.ficticio);
   $("btn-actualizar").hidden = !m.automatico;
@@ -461,7 +465,7 @@ function celdaMargen(x) {
 function pintarAvisoOportunidad() {
   const p = $("aviso-oportunidad");
   const f = { oportunidad: $("f-oportunidad").value, orden: $("f-orden").value.split(":")[0] };
-  const ver = verMargen(f) && vista !== "mapa";
+  const ver = !!pagina && verMargen(f) && vista !== "mapa";
   p.hidden = !ver;
   $("tabla-mercado").classList.toggle("con-margen", verMargen(f));
   if (!ver) return;
@@ -533,6 +537,16 @@ function pintarTabla() {
   $("tabla-mercado").classList.toggle("sin-cantidad", !!d && d.filas.length > 0 && d.filas.every((x) => x.cantidad == null));
   const total = d?.total ?? 0;
   const chips = pintarChips();
+  pintarAtajosMercado();
+  const contexto = $("res-contexto");
+  contexto.hidden = !d;
+  if (d) {
+    const fuente = ultimo?.mercado?.proveedor === "ahledger" ? "AHledger" : ultimo?.mercado?.proveedor ?? "Mercado";
+    const escaneo = d.escaneo ? ` · escaneo ${hace(d.escaneo)}` : " · sin escaneo reciente";
+    const cantidades = d.cantidad_fuente ? ` · Unidades: ${d.cantidad_fuente.proveedor} ${hace(d.cantidad_fuente.escaneo)}` : "";
+    contexto.textContent = `Precios: ${fuente}${escaneo}${cantidades}`;
+    contexto.title = d.escaneo ? `Precios del escaneo del ${fecha(d.escaneo)}` : "Sin escaneo de precios";
+  }
   $("sin-resultados").hidden = !d || total > 0;
   $("sin-resultados-txt").textContent = chips ? "Ningún objeto coincide con los filtros." : "No hay objetos en este mercado.";
   $("btn-quitar-filtros").hidden = !chips;
@@ -582,7 +596,7 @@ function pintarTabla() {
 }
 
 /** Cualquier cambio de filtro u orden vuelve a la página 1 (y rehace el mapa si está a la vista). */
-function repintar() { filtro.pagina = 1; cargarPagina(); if (vista === "mapa") cargarMapa(); }
+function repintar() { filtro.pagina = 1; pintarAtajosMercado(); cargarPagina(); if (vista === "mapa") cargarMapa(); }
 
 // ---------- favoritos desde cada fila (lista «Favoritos») ----------
 let favoritos = new Set();
@@ -617,6 +631,13 @@ function estadoFiltros() {
   const f = leerFiltros();
   return { ...f, ventasRegion: f.ventasRegion || "", lista: f.lista || "" };
 }
+function pintarAtajosMercado() {
+  for (const b of $("atajos-mercado").querySelectorAll("[data-atajo]")) {
+    const activo = b.dataset.atajo === "ofertas" ? $("f-ofertas").checked : $("f-oportunidad").value === b.dataset.atajo;
+    b.setAttribute("aria-pressed", String(activo));
+  }
+  $("atajo-limpiar").disabled = chipsFiltros(estadoFiltros(), NOMBRES_CHIP).length === 0;
+}
 const NOMBRES_CHIP = {
   categoria: (c) => nombreCat(c), profesion: (p) => nombreProf(p), rol: (r) => NOMBRE_ROL[r]?.toLowerCase() ?? r,
   familia: (f) => NOMBRE_FAMILIA[f] ?? f, calidad: (q) => NOMBRE_CALIDAD[q] ?? q,
@@ -645,6 +666,10 @@ function pintarChips() {
   }
   return chips.length;
 }
+function restaurarOrdenOportunidad() {
+  if ($("f-orden").value.startsWith("margen")) $("f-orden").value = ordenAntesOportunidad ?? "cantidad:desc";
+  ordenAntesOportunidad = null;
+}
 
 function quitarFiltro(clave) {
   switch (clave) {
@@ -658,7 +683,7 @@ function quitarFiltro(clave) {
     case "ofertas": $("f-ofertas").checked = false; break;
     case "oportunidad":
       $("f-oportunidad").value = "";
-      if ($("f-orden").value.startsWith("margen")) $("f-orden").value = "nombre:asc";
+      restaurarOrdenOportunidad();
       break;
     case "region": $("f-region").value = ""; break;
     case "lista": $("f-lista").value = ""; break;
@@ -682,12 +707,25 @@ function limpiarTodo() {
   $("f-region").value = "";
   $("f-lista").value = "";
   $("f-materiales").checked = false;
-  if ($("f-orden").value.startsWith("margen")) $("f-orden").value = "nombre:asc";
+  restaurarOrdenOportunidad();
   $("buscador").value = "";
   $("btn-borrar-busqueda").hidden = true;
   pintarCalidades(); pintarArbol(); pintarProfesiones();
   repintar();
 }
+$("atajos-mercado").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-atajo]");
+  if (!b) return;
+  const atajo = b.dataset.atajo;
+  if (atajo === "ofertas") {
+    $("f-ofertas").checked = !$("f-ofertas").checked;
+    $("f-ofertas").dispatchEvent(new Event("change"));
+  } else {
+    $("f-oportunidad").value = $("f-oportunidad").value === atajo ? "" : atajo;
+    $("f-oportunidad").dispatchEvent(new Event("change"));
+  }
+});
+$("atajo-limpiar").addEventListener("click", limpiarTodo);
 $("btn-quitar-filtros").addEventListener("click", () => { limpiarTodo(); $("buscador").focus(); });
 $("btn-reordenar").addEventListener("click", () => {
   if (paginaPendiente) pagina = paginaPendiente;
@@ -698,16 +736,16 @@ $("btn-reordenar").addEventListener("click", () => {
 
 // ---------- filtros, orden, densidad y vista se conservan al recargar ----------
 const CAMPOS_GUARDADOS = ["f-nivel-min", "f-nivel-max", "f-precio-min", "f-precio-max", "f-oportunidad", "f-region", "f-orden"];
-function guardarEstado() {
-  local.escribir("mw_estado", {
+function capturarEstadoFiltros() {
+  return {
     filtro: { ...filtro },
     campos: Object.fromEntries(CAMPOS_GUARDADOS.map((id) => [id, $(id).value])),
     materiales: $("f-materiales").checked, ofertas: $("f-ofertas").checked, lista: $("f-lista").value,
-  });
+  };
 }
+function guardarEstado() { local.escribir("mw_estado", capturarEstadoFiltros()); }
 let listaPendiente = "";   // la lista guardada se aplica cuando llegan las listas
-function restaurarEstado() {
-  const e = local.leer("mw_estado", null);
+function aplicarEstadoFiltros(e) {
   if (!e || typeof e !== "object") return;
   for (const k of Object.keys(filtro)) if (typeof e.filtro?.[k] === typeof filtro[k]) filtro[k] = e.filtro[k];
   for (const id of CAMPOS_GUARDADOS) {
@@ -722,12 +760,86 @@ function restaurarEstado() {
   }
   $("f-materiales").checked = !!e.materiales;
   $("f-ofertas").checked = !!e.ofertas;
-  listaPendiente = typeof e.lista === "string" ? e.lista : "";
+  const lista = typeof e.lista === "string" ? e.lista : "";
+  if ([...$("f-lista").options].some((o) => o.value === lista)) { $("f-lista").value = lista; listaPendiente = ""; }
+  else listaPendiente = lista;
   $("buscador").value = filtro.texto;
   $("btn-borrar-busqueda").hidden = !filtro.texto;
   if (filtro.categoria) abiertas.add(filtro.categoria);
   if (filtro.profesion) profAbiertas.add(filtro.profesion);
 }
+function restaurarEstado() { aplicarEstadoFiltros(local.leer("mw_estado", null)); }
+
+function resumenBusqueda(estado) {
+  const c = estado.campos ?? {};
+  const precio = (id) => { try { return parsearMoneda(c[id]); } catch { return null; } };
+  const f = { ...estado.filtro, materiales: !!estado.materiales, soloOfertas: !!estado.ofertas,
+    oportunidad: c["f-oportunidad"] ?? "", ventasRegion: c["f-region"] ?? "", lista: estado.lista ?? "",
+    nivel_min: enteroONull(c["f-nivel-min"]), nivel_max: enteroONull(c["f-nivel-max"]),
+    precio_min: precio("f-precio-min"), precio_max: precio("f-precio-max") };
+  const chips = chipsFiltros(f, NOMBRES_CHIP).map((x) => x.texto);
+  const orden = [...$("f-orden").options].find((o) => o.value === c["f-orden"])?.textContent ?? "Disponible ↓";
+  return [...(chips.length ? chips : ["Sin filtros"]), `Orden: ${orden}`].join(" · ");
+}
+
+function pintarBusquedas() {
+  const lista = busquedasDeMercado(busquedasGuardadas, ultimo?.mercado?.clave);
+  $("n-busquedas").textContent = String(lista.length);
+  const cont = $("lista-busquedas");
+  if (!lista.length) { cont.replaceChildren(el("p", "muted small", "Todavía no hay búsquedas guardadas para este mercado.")); return; }
+  cont.replaceChildren(...lista.map((b) => {
+    const fila = el("div", "busqueda-guardada");
+    const abrir = el("button", "busqueda-abrir"); abrir.type = "button"; abrir.dataset.aplicar = b.id;
+    abrir.append(el("strong", "", b.nombre), el("span", "muted small", resumenBusqueda(b.estado)));
+    const borrar = el("button", "busqueda-borrar", "Eliminar"); borrar.type = "button"; borrar.dataset.eliminar = b.id;
+    borrar.setAttribute("aria-label", `Eliminar búsqueda ${b.nombre}`);
+    fila.append(abrir, borrar);
+    return fila;
+  }));
+}
+
+$("btn-busquedas").addEventListener("click", () => {
+  const panel = $("panel-busquedas"); panel.hidden = !panel.hidden;
+  $("btn-busquedas").setAttribute("aria-expanded", String(!panel.hidden));
+});
+$("form-busqueda").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const error = $("error-busqueda"); error.hidden = true;
+  leerFiltros();
+  if (!$("f-precio-error").hidden) { error.textContent = "Corrige el filtro de precio antes de guardar."; error.hidden = false; return; }
+  try {
+    const siguiente = guardarBusqueda(busquedasGuardadas, { nombre: $("nombre-busqueda").value,
+      mercado: ultimo?.mercado?.clave, estado: capturarEstadoFiltros() });
+    if (!local.escribir("mw_busquedas", siguiente)) throw new Error("No se pudo guardar en este navegador.");
+    busquedasGuardadas = siguiente;
+    $("nombre-busqueda").value = "";
+    pintarBusquedas();
+    avisar("Búsqueda guardada en este navegador.");
+  } catch (e) { error.textContent = e.message; error.hidden = false; }
+});
+$("lista-busquedas").addEventListener("click", (ev) => {
+  const abrir = ev.target.closest("[data-aplicar]");
+  const borrar = ev.target.closest("[data-eliminar]");
+  const mercado = ultimo?.mercado?.clave;
+  if (abrir) {
+    const b = busquedasDeMercado(busquedasGuardadas, mercado).find((x) => x.id === abrir.dataset.aplicar);
+    if (!b) return;
+    aplicarEstadoFiltros(b.estado);
+    filtro.pagina = 1; ordenAntesOportunidad = null;
+    pintarCalidades(); pintarArbol(); pintarProfesiones();
+    if (vista === "mapa") ponerVista("lista");
+    $("panel-busquedas").hidden = true;
+    $("btn-busquedas").setAttribute("aria-expanded", "false");
+    $("btn-busquedas").focus();
+    guardarEstado(); repintar();
+  } else if (borrar) {
+    const siguiente = eliminarBusqueda(busquedasGuardadas, borrar.dataset.eliminar, mercado);
+    if (!local.escribir("mw_busquedas", siguiente)) { avisar("No se pudo eliminar la búsqueda de este navegador.", "bad"); return; }
+    busquedasGuardadas = siguiente;
+    pintarBusquedas();
+    $("btn-busquedas").focus();
+  }
+});
 
 // Densidad de la tabla: cómoda (por defecto) o compacta.
 function ponerDensidad(d) {
@@ -880,8 +992,11 @@ $("f-region").addEventListener("change", () => { repintar(); if (estrecho()) cer
 $("f-lista").addEventListener("change", () => { repintar(); if (estrecho()) cerrarLateral(); });
 $("f-oportunidad").addEventListener("change", () => {
   // Al elegir una oportunidad, lo útil es ver primero la de mayor margen.
-  if ($("f-oportunidad").value && !$("f-orden").value.startsWith("margen")) $("f-orden").value = "margen:desc";
-  if (!$("f-oportunidad").value && $("f-orden").value.startsWith("margen")) $("f-orden").value = "nombre:asc";
+  if ($("f-oportunidad").value && !$("f-orden").value.startsWith("margen")) {
+    ordenAntesOportunidad = $("f-orden").value;
+    $("f-orden").value = "margen:desc";
+  }
+  if (!$("f-oportunidad").value) restaurarOrdenOportunidad();
   repintar();
   if (estrecho()) cerrarLateral();
 });
@@ -1533,6 +1648,14 @@ function cerrarLateral() {
 $("btn-lateral").addEventListener("click", abrirLateral);
 $("btn-cerrar-lateral").addEventListener("click", cerrarLateral);
 $("velo-lateral").addEventListener("click", cerrarLateral);
+$("lateral").addEventListener("click", (ev) => {
+  if (estrecho() && ev.target.closest('a[href^="#/"]')) cerrarLateral();
+});
+$("lateral").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && $("lateral").classList.contains("abierta")) {
+    ev.stopPropagation(); cerrarLateral();
+  }
+});
 
 // ---------- detalle del objeto ----------
 let focoAntesDetalle = null;
@@ -2191,6 +2314,7 @@ function ponerListas(listas, favs) {
   }
   listaPendiente = "";
   $("btn-favoritos").setAttribute("aria-pressed", String(!!listaFavoritos() && $("f-lista").value === String(listaFavoritos()?.id)));
+  pintarBusquedas();
 }
 async function cargarNombresEs() {
   try {
@@ -2420,6 +2544,7 @@ async function abrirObjeto(id, { silencioso = false } = {}) {
 // ---------- rutas: #/ (mercado) y #/objeto/ID ----------
 function aplicarRuta() {
   if (!ultimo) return;
+  if (estrecho()) cerrarLateral();
   const r = leerRuta(location.hash);
   if ($("vista-login").hidden) mostrar("mercado");
   if (r.vista === "fabricacion" || r.vista === "oportunidades" || r.vista === "sniper" || r.vista === "informes") {

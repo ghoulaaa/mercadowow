@@ -8,6 +8,9 @@ import { parsearMoneda } from "./moneda.js";
 
 const ESTADOS = { enviado: "Enviado", parcial: "Enviado a medias", error: "Error", generado: "Vista previa" };
 const TIPOS = { auto: "Automático", manual: "Manual", vista: "Vista previa" };
+const mensajeError = (error) => /statement timeout/i.test(error)
+  ? "La consulta a la base de datos tardó demasiado y el informe no se completó. Revisa el servicio antes de volver a generarlo."
+  : error;
 
 /** @param {object} d  utilidades de app.js: {$, el, avisar, formatear, fecha, hace} */
 export function crearVistaInformes(d) {
@@ -26,16 +29,22 @@ export function crearVistaInformes(d) {
   }
   async function cargar() {
     if (cargando) return cargando;
+    if (!estado) raiz.replaceChildren(el("p", "muted", "Cargando informes…"));
+    raiz.setAttribute("aria-busy", "true");
     cargando = (async () => {
       try {
         estado = await pedir();
         if (!visto && estado.ultimo) visto = estado.ultimo;
         pintar();
       } catch (e) {
-        raiz.replaceChildren(el("p", "bad", /Faltan migraciones|informe_estado/.test(e.message)
+        const aviso = el("p", "bad", /Faltan migraciones|informe_estado/.test(e.message)
           ? "El informe diario aún no está instalado en Supabase (faltan las migraciones 0049 y 0050)."
-          : `No se pudo cargar el informe diario: ${e.message}`));
-      } finally { cargando = null; }
+          : `No se pudo cargar el informe diario: ${mensajeError(e.message)}`);
+        const reintentar = el("button", "btn btn-piedra btn-small", "Reintentar");
+        reintentar.type = "button";
+        reintentar.addEventListener("click", () => cargar());
+        raiz.replaceChildren(aviso, reintentar);
+      } finally { raiz.setAttribute("aria-busy", "false"); cargando = null; }
     })();
     return cargando;
   }
@@ -56,7 +65,7 @@ export function crearVistaInformes(d) {
           if (h && h.id !== antes) {
             if (nuevo.ultimo?.id === h.id) visto = nuevo.ultimo;
             d.avisar(h.estado === "enviado" ? "Informe enviado a Discord." : h.estado === "generado" ? "Informe generado: mira la vista previa."
-              : `Informe: ${ESTADOS[h.estado] ?? h.estado}${h.error ? ` (${h.error})` : ""}`, h.estado === "error" ? "bad" : "");
+              : `Informe: ${ESTADOS[h.estado] ?? h.estado}${h.error ? ` (${mensajeError(h.error)})` : ""}`, h.estado === "error" ? "bad" : "");
           } else d.avisar("El informe tarda más de lo normal: vuelve a mirar en un momento.", "bad");
           pintar();
         }
@@ -112,7 +121,7 @@ export function crearVistaInformes(d) {
       boton("Enviar informe a Discord", "btn btn-rojo btn-small", { infEnviar: "1" }));
     cab.append(info, acc);
     const nodos = [cab];
-    if (ult?.estado === "error" && ult.error) nodos.push(el("p", "fab-error", `Último envío con error: ${ult.error}`));
+    if (ult?.estado === "error" && ult.error) nodos.push(el("p", "fab-error", `Último informe con error: ${mensajeError(ult.error)}`));
 
     // Vista previa.
     const prev = el("section", "sn-sec inf-previa");
@@ -213,14 +222,14 @@ export function crearVistaInformes(d) {
     for (const h of estado.historial) {
       const tr = el("tr");
       const est = el("td", h.estado === "error" ? "bad" : "", ESTADOS[h.estado] ?? h.estado);
-      if (h.error) est.title = h.error;
+      if (h.error) est.title = mensajeError(h.error);
       const ver = el("td"); if (h.estado !== "error" || h.id === estado.ultimo?.id) ver.append(boton(visto?.id === h.id ? "Viendo" : "Ver", "btn btn-piedra btn-small", { infVer: String(h.id) }));
       const png = el("td");
       const a = el("a", "", "PNG"); a.href = `/api/informes?png=${encodeURIComponent(h.id)}&pagina=resumen`; a.download = `mercadowow-informe-${h.id}.png`;
       if (h.estado !== "error") png.append(a);
       tr.append(el("td", "", d.fecha(h.creado)), el("td", "", TIPOS[h.tipo] ?? h.tipo), est,
         el("td", "", h.tipo === "vista" ? "—" : String(h.enviados)), ver, png);
-      if (h.error) { const e = el("tr", "inf-error"); const td = el("td", "muted small", h.error); td.colSpan = 6; e.append(td); t.append(tr, e); }
+      if (h.error) { const e = el("tr", "inf-error"); const td = el("td", "muted small", mensajeError(h.error)); td.colSpan = 6; e.append(td); t.append(tr, e); }
       else t.append(tr);
     }
     const w = el("div", "sn-tabla-wrap"); w.append(t); s.append(w);

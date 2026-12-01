@@ -58,7 +58,8 @@ describe("informe diario (SQL + tarea)", () => {
                      "0020_precios_tsm.sql", "0021_materiales.sql", "0022_mapa.sql", "0024_perfil_subasta.sql", "0025_oportunidades.sql",
                      "0026_region.sql", "0028_recetas_tsm.sql", "0029_mapa_casa.sql", "0030_listas_alertas.sql", "0038_planes_a_medida.sql",
                      "0039_cantidades_ahledger.sql", "0042_datos_fabricacion.sql", "0045_sniper.sql", "0047_sniper_apariencia.sql",
-                     "0048_sniper_tarjeta.sql", "0049_informe_diario.sql", "0051_informe_paginas.sql", "0052_informe_pociones.sql", "0053_turno_discord.sql"]) await pg.exec(leer(n));
+                     "0048_sniper_tarjeta.sql", "0049_informe_diario.sql", "0051_informe_paginas.sql", "0052_informe_pociones.sql", "0053_turno_discord.sql",
+                     "0054_sniper_historial_agrupado.sql"]) await pg.exec(leer(n));
     const cat = [[1, "Peacebloom", "Trade Goods", "Herb"], [2, "Mechanical Squirrel Box", "Miscellaneous", "Pet"],
                  [3, "Arcane Crystal", "Trade Goods", "Metal & Stone"], [4, "Thorium Bar", "Trade Goods", "Metal & Stone"],
                  [5, "Runecloth", "Trade Goods", "Cloth"]]

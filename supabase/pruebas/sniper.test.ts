@@ -72,6 +72,21 @@ describe("sniper (SQL + tarea)", () => {
     await configurar({ activo: true, roi_min: 30, neta_min: 100, score_min: 0, riesgo_max: "medio" });
   });
 
+  test("historial agrupado conserva medianas, recuentos y objetos sin precios", async () => {
+    await escaneo("2026-11-01T14:00:00Z", [[3389, 1000, 1000, 3, 1]]);
+    const ids = [3389, 2453, 2589, 999999];
+    const params = [TSM, ids, ahora().toISOString()];
+    const sql = "select sniper_historial($1, $2::integer[], $3::timestamptz) as r";
+    const anterior = (await uno(sql, params)).r;
+    await pg.exec(leer("0054_sniper_historial_agrupado.sql"));
+    const actual = (await uno(sql, params)).r;
+    assert.deepEqual(actual, anterior);
+    assert.equal(actual[3389].m24, 2000);
+    assert.equal(actual[3389].n7, 4);
+    assert.equal(actual[3389].n30, 5);
+    assert.equal(actual[999999].n30, 0);
+  });
+
   test("la URL del webhook se valida y nunca sale de la base de datos (solo una pista)", async () => {
     await assert.rejects(uno("select gestionar_sniper($1::jsonb) as r", [JSON.stringify({ accion: "webhook_alta", url: "https://evil.example/api/webhooks/1/2" })]),
       /no es un webhook de Discord/);
