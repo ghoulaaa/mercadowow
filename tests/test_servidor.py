@@ -196,7 +196,9 @@ def test_migraciones_pendientes_se_avisan(tmp_path, monkeypatch):
 ])
 def test_boton_manual(cliente, monkeypatch, respuesta, codigo):
     monkeypatch.setattr(db, "request_update", lambda conn, key: respuesta)
-    assert cliente.post("/api/actualizar").status_code == codigo
+    r = cliente.post("/api/actualizar")
+    assert r.status_code == codigo
+    assert r.headers.get("Retry-After") == ("120" if codigo == 429 else None)
 
 
 def test_boton_manual_usa_el_mercado_pedido(cliente, monkeypatch):

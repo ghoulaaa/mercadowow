@@ -118,11 +118,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not r.get("ok"):
             mensajes = {
                 "en_curso": "Ya hay una actualización en curso.",
-                "espera": f"Espera {r.get('segundos', 0)} s antes de volver a pedirla.",
+                "espera": f"Hubo un intento reciente de actualización. Espera {r.get('segundos', 0)} s antes de volver a pedirla.",
                 "mercado_sin_fuente": "Este mercado no tiene descarga automática.",
             }
-            return JSONResponse(status_code=429 if r.get("motivo") == "espera" else 409,
-                                content={**r, "mensaje": mensajes.get(r.get("motivo"), "No disponible")})
+            espera = r.get("motivo") == "espera"
+            return JSONResponse(status_code=429 if espera else 409,
+                                content={**r, "mensaje": mensajes.get(r.get("motivo"), "No disponible")},
+                                headers={"Retry-After": str(max(1, int(r.get("segundos") or 1)))} if espera else None)
         log.info("Actualización manual solicitada")
         return JSONResponse(status_code=202, content={"ok": True, "mensaje": "Actualización solicitada."})
 

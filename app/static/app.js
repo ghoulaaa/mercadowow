@@ -1,6 +1,7 @@
 // Casa de Subastas — WoW Forever. Una sola vista: Mercado (barra lateral, tabla y detalle del objeto).
 // La tabla recorre TODO el catálogo y la pide por páginas al servidor (filtros, orden y paginación en SQL).
 import { dibujarGrafico } from "./grafico.js";
+import { segundosDeEspera, textoEspera } from "./actualizacion.js";
 import { busquedasDeMercado, eliminarBusqueda, guardarBusqueda, normalizarBusquedas } from "./busquedas_guardadas.js";
 import { formatearMoneda, parsearMoneda } from "./moneda.js";
 import { ESTADO_INICIAL, alEscribir, conSugerencias, teclado } from "./autocompletar.js";
@@ -121,6 +122,12 @@ let firmaVersion = null;
 let rapidoHasta = 0;
 let ordenAntesOportunidad = null;
 let busquedasGuardadas = normalizarBusquedas(local.leer("mw_busquedas", []));
+const pausasGuardadas = local.leer("mw_pausas_actualizar", {});
+const pausasActualizar = new Map(Object.entries(pausasGuardadas && typeof pausasGuardadas === "object" ? pausasGuardadas : {})
+  .filter(([, hasta]) => Number.isFinite(hasta) && hasta > Date.now() && hasta < Date.now() + 86400e3));
+let actualizando = false;
+let bloqueoActualizarHasta = 0;
+let temporizadorActualizar = null;
 const filtro = { texto: "", categoria: "", subcategoria: "", calidad: "", profesion: "", rol: "", familia: "", pagina: 1 };
 const profAbiertas = new Set();   // profesiones desplegadas en la barra lateral
 const abiertas = new Set();   // categorías desplegadas en el árbol
@@ -239,6 +246,7 @@ async function cargar() {
   $("banda-demo").hidden = !m.ficticio;
   document.body.classList.toggle("modo-demo", !!m.ficticio);
   $("btn-actualizar").hidden = !m.automatico;
+  pintarControlActualizar();
   pintarEstadoDato();
   pintarPie();
   return true;
@@ -2810,21 +2818,77 @@ $("btn-reintentar").addEventListener("click", async () => {
 });
 
 // ---------- actualización ----------
+function pintarControlActualizar() {
+  const ahora = Date.now();
+  let caducaron = false;
+  for (const [mercado, hasta] of pausasActualizar) {
+    if (hasta <= ahora) { pausasActualizar.delete(mercado); caducaron = true; }
+  }
+  if (caducaron) local.escribir("mw_pausas_actualizar", Object.fromEntries(pausasActualizar));
+  const restante = Math.max(0, Math.ceil(((pausasActualizar.get(ultimo?.mercado?.clave) ?? 0) - ahora) / 1000));
+  const nota = $("espera-actualizar"), btn = $("btn-actualizar");
+  nota.hidden = restante === 0 || $("vista-mercado").hidden;
+  if (restante) {
+    const mensaje = `Puedes volver a pedir una actualización en ${textoEspera(restante)}. Los precios se siguen consultando automáticamente.`;
+    if (nota.textContent !== mensaje) nota.textContent = mensaje;
+  }
+  btn.disabled = actualizando || restante > 0 || bloqueoActualizarHasta > ahora;
+  btn.classList.toggle("girando", actualizando);
+  const etiqueta = actualizando ? "Solicitando actualización…" : restante > 0
+    ? `Actualizar precios disponible en ${textoEspera(restante)}` : "Actualizar precios";
+  btn.title = etiqueta;
+  btn.setAttribute("aria-label", etiqueta);
+  if (pausasActualizar.size || bloqueoActualizarHasta > ahora) {
+    if (temporizadorActualizar === null) temporizadorActualizar = setInterval(pintarControlActualizar, 1000);
+  } else if (temporizadorActualizar !== null) {
+    clearInterval(temporizadorActualizar);
+    temporizadorActualizar = null;
+  }
+}
+
+function ponerPausaActualizar(mercado, segundos) {
+  if (!mercado) return;
+  pausasActualizar.set(mercado, Date.now() + segundos * 1000);
+  local.escribir("mw_pausas_actualizar", Object.fromEntries(pausasActualizar));
+  pintarControlActualizar();
+}
+
 $("btn-actualizar").addEventListener("click", async () => {
-  const btn = $("btn-actualizar");
-  btn.disabled = true; btn.classList.add("girando");
+  if (actualizando) return;
+  const mercado = ultimo?.mercado?.clave;
+  actualizando = true;
+  pintarControlActualizar();
+  let pausaInformada = false;
   try {
     const r = await fetch("/api/actualizar", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mercado: ultimo?.mercado?.clave }),
+      body: JSON.stringify({ mercado }),
     });
-    const d = await r.json();
-    if (!r.ok || d.ok === false) avisar(d.error || d.mensaje || "No se pudo actualizar", "bad");
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 429) {
+      const segundos = segundosDeEspera(d, r.headers.get("Retry-After"));
+      if (segundos) {
+        ponerPausaActualizar(mercado, segundos);
+        pausaInformada = true;
+        avisar(`Hubo un intento reciente de actualización. Vuelve a pedirla en ${textoEspera(segundos)}.`);
+      } else avisar(d.mensaje || "Demasiadas solicitudes. Espera un momento antes de volver a intentarlo.", "bad");
+      return;
+    }
+    if (r.status === 409 && d.motivo === "en_curso") {
+      avisar("Ya hay una actualización en curso. Los datos aparecerán al terminar.");
+    } else if (!r.ok || d.ok === false) {
+      avisar(d.mensaje || d.error || "No se pudo actualizar", "bad");
+      return;
+    } else avisar(`${d.mensaje || "Actualización solicitada."} Los datos aparecerán al terminar.`);
     rapidoHasta = Date.now() + 3 * 60_000;   // vigilar cada 5 s durante 3 min
+    clearTimeout(temporizadorVigilar);
+    temporizadorVigilar = setTimeout(vigilar, 5000);
   } catch (e) {
     avisar("No se pudo pedir la actualización: " + e.message, "bad");
   } finally {
-    setTimeout(() => { btn.disabled = false; btn.classList.remove("girando"); }, 10000);
+    actualizando = false;
+    if (!pausaInformada) bloqueoActualizarHasta = Date.now() + 10000;
+    pintarControlActualizar();
   }
 });
 
