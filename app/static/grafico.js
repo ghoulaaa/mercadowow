@@ -124,8 +124,9 @@ export function dibujarGrafico(cont, datos) {
   ].filter((s) => s.nombre && pts.some((p) => p[s.i] != null));
   const paso = datos.pasoMs ?? pasoTipico(pts.map((p) => p[0]));
 
-  // Más alto y sin nombres al final de las líneas (la leyenda de debajo ya los dice): todo el ancho para el gráfico.
-  const W = Math.max(280, cont.clientWidth || 600), H = 260;
+  // La ficha ancha deja que el gráfico sea la pieza principal; en móvil conserva una altura manejable.
+  const W = Math.max(280, cont.clientWidth || 600);
+  const H = W >= 720 ? 360 : W >= 480 ? 310 : 250;
   const m = { izq: 58, der: 12, arr: 14, aba: 30 };
   const valores = pts.flatMap((p) => series.map((s) => p[s.i])).filter((v) => v != null);
   for (const r of [datos.med7, datos.med30]) if (r != null) valores.push(r);
@@ -259,7 +260,7 @@ export function dibujarGrafico(cont, datos) {
   const notaResumen = html("p", "g-resumen-nota muted small", "Entre el primer y el último precio observado; son anuncios, no ventas.");
   const marco = html("div", "g-marco");
   marco.append(svg, tip);
-  cont.append(tituloResumen, cifras, notaResumen, leyenda, marco);
+  cont.append(leyenda, marco, tituloResumen, cifras, notaResumen);
 
   // Cantidad publicada: gráfico aparte (otra unidad → otra escala, nunca doble eje).
   const cant = (datos.cantidad || []).filter(([, q]) => q != null);

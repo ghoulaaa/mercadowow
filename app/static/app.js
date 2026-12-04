@@ -1641,7 +1641,7 @@ new ResizeObserver(() => {
 
 // ---------- barra lateral en el móvil ----------
 const estrecho = () => window.matchMedia("(max-width: 900px)").matches;
-const detalleSuperpuesto = () => window.matchMedia("(max-width: 1339px)").matches;
+const detalleSuperpuesto = () => window.matchMedia("(max-width: 900px)").matches;
 function abrirLateral() {
   $("lateral").classList.add("abierta"); $("velo-lateral").hidden = false;
   $("btn-lateral").setAttribute("aria-expanded", "true");
@@ -1722,7 +1722,7 @@ function cabeceraObjeto(f) {
   const cab = el("div", "det-objeto");
   const es = nombresEs.get(f.id);
   cab.append(iconoNodo(f.icono, es ?? f.nombre, f.calidad, true));
-  const t = el("div");
+  const t = el("div", "det-identidad");
   // Acciones discretas: copiar nombre o ID y abrir Wowhead.
   const copiar = (texto, valor, etiqueta) => {
     const b = el("button", "btn-mini");
@@ -1763,7 +1763,15 @@ function cabeceraObjeto(f) {
     a.setAttribute("aria-label", "Abrir en Wowhead (pestaña nueva)");
     acciones.append(a);
   }
-  t.append(sinFicha(f.nombre)
+  const mercado = ultimo?.mercado?.nombre ?? ultimo?.mercado?.clave ?? "Mercado";
+  const contexto = el("p", "det-contexto", `${mercado} · ${f.proveedor ?? "fuente sin identificar"}`);
+  const nombre = el("h3", "det-nombre " + (f.calidad ? `q-${f.calidad}` : ""), nom(f.id, f.nombre));
+  const precio = el("div", "det-hero-precio");
+  precio.append(el("span", "det-hero-etiqueta", "Compra mínima actual"));
+  precio.append(f.estado === "con_ofertas" && f.mercado?.precio != null
+    ? monedaNodo(f.mercado.precio)
+    : el("strong", "estado-txt " + (f.estado ?? "sin_datos"), ESTADO[f.estado] ?? "Sin dato"));
+  t.append(contexto, nombre, precio, sinFicha(f.nombre)
     ? el("div", "det-sub sin-ficha", `${TEXTO_SIN_FICHA}: ni AHledger ni TSM publican su nombre, calidad ni icono.`)
     : el("div", "det-sub", [NOMBRE_CALIDAD[f.calidad] ?? f.calidad, [nombreCat(f.clase ?? SIN_CATEGORIA), nombreSub(f.subclase)]
       .filter((x) => x && x !== nombreCat(SIN_CATEGORIA)).join(" › "), f.nivel ? `nivel ${f.nivel}` : null].filter(Boolean).join(" · ")),
@@ -1775,9 +1783,10 @@ function cabeceraObjeto(f) {
 /** Pestaña del historial en el detalle: «grafico» o «precios» (tabla de precio por unidad). Se recuerda. */
 let vistaHistorial = local.leer("mw_vista_historial", "grafico") === "precios" ? "precios" : "grafico";
 
-function seccionGrafico(id) {
-  const sec = el("section", "det-sec-fija");
+function seccionGrafico(id, recientes = null) {
+  const sec = el("section", "det-panel det-historial det-sec-fija");
   const graf = el("div", "det-grafico");
+  graf._recientes = recientes;
   // Pestañas «Gráfico | Precios» (mismos datos y mismo periodo).
   const pestanas = el("div", "pestanas");
   pestanas.setAttribute("role", "tablist");
@@ -1830,7 +1839,7 @@ function seccionGrafico(id) {
   }
   const cab = el("div", "hist-cab");
   cab.append(pestanas, grupo);
-  sec.append(cab, graf);
+  sec.append(el("h3", "det-panel-titulo", "Historial de precios"), cab, graf);
   cargarHistorialEn(graf, id, rangoHistorial);
   return sec;
 }
@@ -1848,6 +1857,7 @@ function mercadoCantidades() {
 function pintarHistorial(cont) {
   const h = cont._historial;
   if (!h) return;
+  if (cont._recientes) pintarEscaneosRecientes(cont._recientes, h, cont._cantRef);
   if (!h.puntos?.some((p) => p[1] != null || p[2] != null)) {
     cont.replaceChildren(el("p", "muted small", "Sin observaciones en este periodo."));
     return;
@@ -1856,6 +1866,58 @@ function pintarHistorial(cont) {
   dibujarGrafico(cont, { puntos: h.puntos, nombres: h.nombres, cantidad: h.cantidad, med7: h.med7, med30: h.med30, pasoMs: h.paso_ms,
     unidadesRef: cont._cantRef });   // unidades de AHledger en el cuadro del gráfico (si el mercado no las publica)
   if (h.nota) cont.append(el("p", "muted small", h.nota));
+}
+
+/** Resumen lateral de escaneos; cada fila es una observación, nunca una subasta individual. */
+function pintarEscaneosRecientes(cont, h, ref = null) {
+  const puntos = (h.puntos ?? []).filter((p) => p[1] != null || p[2] != null).slice(-6).reverse();
+  if (!puntos.length) {
+    cont.replaceChildren(el("p", "muted small", "Aún no hay escaneos en este periodo."));
+    return;
+  }
+  const propias = (h.cantidad ?? []).some(([, q]) => q != null);
+  const cantidades = new Map(((propias ? h.cantidad : ref?.cantidad) ?? []).map(([t, q]) => [t, q]));
+  const tabla = el("table", "det-escaneos-tabla");
+  tabla.append(el("caption", "sr-only", "Últimos escaneos: hora, compra mínima por unidad y unidades disponibles"));
+  const cab = el("tr");
+  for (const nombre of ["Escaneo", "Mínimo", "Unid."]) {
+    const th = el("th", "", nombre); th.scope = "col"; cab.append(th);
+  }
+  const thead = el("thead"); thead.append(cab);
+  const tbody = el("tbody");
+  for (const p of puntos) {
+    const tr = el("tr");
+    tr.append(el("td", "", new Date(p[0]).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })));
+    const precio = el("td"); precio.append(p[1] == null ? sinDato() : monedaNodo(p[1]));
+    const cantidad = cantidades.get(p[0]);
+    const unid = el("td", "", cantidad == null ? "—" : cantidad.toLocaleString("es"));
+    tr.append(precio, unid); tbody.append(tr);
+  }
+  tabla.append(thead, tbody);
+  const nota = el("p", "det-dato-nota", "Cada fila es un escaneo, no una subasta individual. La fuente no publica precios por lote.");
+  if (!propias && ref) nota.append(` Unidades: ${ref.proveedor}.`);
+  cont.replaceChildren(tabla, nota);
+}
+
+function panelMercadoActual(f) {
+  const panel = el("section", "det-panel det-mercado");
+  panel.append(el("h3", "det-panel-titulo", "Mercado ahora"));
+  const estado = el("p", "det-estado " + (f.estado ?? "sin_datos"),
+    f.estado === "con_ofertas" ? "Con ofertas en el último escaneo"
+      : f.estado === "sin_ofertas" ? "Sin ofertas en el último escaneo" : "Sin observaciones en este mercado");
+  panel.append(estado);
+  const cantidadRef = f.cantidad_ref;
+  const cantidad = cantidadRef?.cantidad ?? (f.estado === "con_ofertas" ? f.mercado?.cantidad : null);
+  panel.append(kv([
+    ["Compra mínima", f.estado === "con_ofertas" && f.mercado?.precio != null ? monedaNodo(f.mercado.precio) : "—"],
+    ["Unidades", cantidad == null ? "Sin dato" : cantidad.toLocaleString("es")],
+    ["Valor de mercado", f.mercado?.valor_mercado == null ? "Sin dato" : monedaNodo(f.mercado.valor_mercado)],
+  ]));
+  const precioFuente = f.mercado?.observado ?? f.escaneo;
+  panel.append(el("p", "det-dato-nota", `Precios: ${f.proveedor ?? "fuente sin identificar"} · ${hace(precioFuente)}.`));
+  if (cantidadRef) panel.append(el("p", "det-dato-nota", `Unidades: ${cantidadRef.proveedor} · ${hace(cantidadRef.escaneo)}. Es otra fuente y puede tener distinta antigüedad.`));
+  else if (cantidad != null) panel.append(el("p", "det-dato-nota", `Unidades: ${f.proveedor ?? "misma fuente"}, último escaneo.`));
+  return panel;
 }
 
 /**
@@ -1904,6 +1966,7 @@ async function cargarHistorialEn(cont, id, rango) {
   const token = String(Math.random());
   cont.dataset.token = token;
   cont.replaceChildren(el("div", "esq-grafico"));
+  cont._recientes?.replaceChildren(el("p", "muted small", "Cargando escaneos…"));
   try {
     const r = await fetch(`/api/historial-fuente?mercado=${urlMercado()}&id=${id}&rango=${rango}`);
     const h = await r.json();
@@ -1923,7 +1986,10 @@ async function cargarHistorialEn(cont, id, rango) {
     }
     pintarHistorial(cont);
   } catch (e) {
-    if (cont.dataset.token === token) cont.replaceChildren(el("p", "bad small", "No se pudo cargar el historial: " + e.message));
+    if (cont.dataset.token === token) {
+      cont.replaceChildren(el("p", "bad small", "No se pudo cargar el historial: " + e.message));
+      cont._recientes?.replaceChildren(el("p", "bad small", "No se pudieron cargar los escaneos."));
+    }
   }
 }
 
@@ -2530,12 +2596,29 @@ async function abrirObjeto(id, { silencioso = false } = {}) {
     // Un solo aviso de «sin datos suficientes» (el de «Qué hacer»); la etiqueta repetida se quita y queda «Ver motivo».
     if (f.__sinEvidencia) rec?.querySelector(".etiqueta.sin-evidencia")?.remove();
     fichaActual = f;
-    // Primero lo esencial: objeto, precio y disponibilidad, gráfico y una recomendación breve.
-    // Detalle sencillo: objeto, precios, historial (gráfico o tabla) y, solo si hay datos que la respalden,
-    // la sugerencia de publicación. Sin secciones plegables debajo.
-    cuerpo.replaceChildren(...[cabeceraObjeto(f), bloquePrecios(f),
-      f.estado === "sin_datos" ? null : seccionGrafico(id),
-      f.__sinEvidencia ? null : bloqueQueHacer(f)].filter(Boolean));
+    const vista = el("div", "det-vista");
+    const principal = el("div", "det-principal");
+    const lateral = el("div", "det-lateral");
+    const referencias = el("section", "det-panel det-referencias");
+    referencias.append(el("h3", "det-panel-titulo", "Precios y referencias"), bloquePrecios(f));
+    if (f.estado !== "sin_datos") {
+      const recientes = el("section", "det-panel det-escaneos");
+      const filasRecientes = el("div");
+      filasRecientes.append(el("p", "muted small", "Cargando escaneos…"));
+      recientes.append(el("h3", "det-panel-titulo", "Escaneos recientes"), filasRecientes);
+      principal.append(seccionGrafico(id, filasRecientes));
+      lateral.append(panelMercadoActual(f), recientes);
+    } else lateral.append(panelMercadoActual(f));
+    principal.append(referencias);
+    if (!f.__sinEvidencia) {
+      const consejo = bloqueQueHacer(f);
+      if (consejo) lateral.append(consejo);
+    }
+    const alertas = seccionListasAlertas(f);
+    alertas.classList.add("det-panel", "det-alertas");
+    lateral.append(alertas);
+    vista.append(cabeceraObjeto(f), principal, lateral);
+    cuerpo.replaceChildren(vista);
     if (abiertos) {
       for (const d of cuerpo.querySelectorAll("details")) {
         if (abiertos.has(d.querySelector(":scope > summary")?.textContent)) d.open = true;
@@ -2580,7 +2663,7 @@ const vistaFab = crearVistaFabricacion({
   copiarTexto, ponerDensidad,
   iconoProfesion: (p) => pagina?.profesiones_roles?.find((x) => x.profesion === p)?.icono ?? null,
 });
-window.matchMedia("(max-width: 1339px)").addEventListener("change", () => {
+window.matchMedia("(max-width: 900px)").addEventListener("change", () => {
   if (!$("panel-ficha").hidden) $("velo-detalle").hidden = !detalleSuperpuesto();
 });
 
